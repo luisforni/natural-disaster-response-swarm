@@ -29,5 +29,8 @@ COPY --chown=swarm:swarm scenarios/ scenarios/
 
 USER swarm
 
-ENTRYPOINT ["disaster-swarm"]
-CMD ["bogota"]
+EXPOSE 8000
+
+# Default: API server. Override for CLI: docker run ... disaster-swarm bogota
+ENTRYPOINT ["disaster-swarm-api"]
+CMD []

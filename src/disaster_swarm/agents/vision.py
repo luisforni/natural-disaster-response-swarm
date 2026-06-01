@@ -5,7 +5,7 @@ from typing import Any
 
 from ..models.disaster import DisasterEvent
 from ..models.victim import VisionReport
-from .base import BaseAgent
+from .base import BaseAgent, ProgressCallback
 
 
 class VisionAgent(BaseAgent):
@@ -29,90 +29,92 @@ Once you have scanned all zones, call report_findings to submit your final asses
 
 Be systematic, prioritize critical zones, and provide actionable intelligence."""
 
+    def __init__(self, model: str | None = None, on_progress: ProgressCallback = None, **kw: Any) -> None:
+        super().__init__(model=model, on_progress=on_progress, **kw)
+
     @property
     def tools(self) -> list[dict]:
         return [
             {
-                "name": "scan_zone",
-                "description": "Scan an affected zone using satellite/drone imagery. Returns structural damage and victim detection data for the specified scan type.",
-                "input_schema": {
-                    "type": "object",
-                    "properties": {
-                        "zone_id": {"type": "string", "description": "Zone ID to scan"},
-                        "scan_type": {
-                            "type": "string",
-                            "enum": ["thermal", "optical", "structural"],
-                            "description": "thermal=body heat detection, optical=visual overview, structural=building integrity",
+                "type": "function",
+                "function": {
+                    "name": "scan_zone",
+                    "description": "Scan an affected zone using satellite/drone imagery. Returns structural damage and victim detection data.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "zone_id": {"type": "string", "description": "Zone ID to scan"},
+                            "scan_type": {
+                                "type": "string",
+                                "enum": ["thermal", "optical", "structural"],
+                                "description": "thermal=body heat, optical=visual, structural=building integrity",
+                            },
                         },
+                        "required": ["zone_id", "scan_type"],
                     },
-                    "required": ["zone_id", "scan_type"],
                 },
             },
             {
-                "name": "report_findings",
-                "description": "Submit the final vision analysis report with all detected victims and hazards.",
-                "input_schema": {
-                    "type": "object",
-                    "properties": {
-                        "total_victims_detected": {"type": "integer"},
-                        "critical_zones": {"type": "array", "items": {"type": "string"}},
-                        "victims": {
-                            "type": "array",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "id": {"type": "string"},
-                                    "zone_id": {"type": "string"},
-                                    "coordinates": {
-                                        "type": "object",
-                                        "properties": {
-                                            "lat": {"type": "number"},
-                                            "lon": {"type": "number"},
+                "type": "function",
+                "function": {
+                    "name": "report_findings",
+                    "description": "Submit the final vision analysis report with all detected victims and hazards.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "total_victims_detected": {"type": "integer"},
+                            "critical_zones": {"type": "array", "items": {"type": "string"}},
+                            "victims": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {"type": "string"},
+                                        "zone_id": {"type": "string"},
+                                        "coordinates": {
+                                            "type": "object",
+                                            "properties": {
+                                                "lat": {"type": "number"},
+                                                "lon": {"type": "number"},
+                                            },
+                                            "required": ["lat", "lon"],
                                         },
-                                        "required": ["lat", "lon"],
+                                        "triage_priority": {
+                                            "type": "string",
+                                            "enum": ["P1", "P2", "P3", "P4"],
+                                        },
+                                        "estimated_injuries": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                        },
+                                        "extraction_difficulty": {
+                                            "type": "string",
+                                            "enum": ["low", "medium", "high", "extreme"],
+                                        },
+                                        "requires_specialty": {"type": "string"},
                                     },
-                                    "triage_priority": {
-                                        "type": "string",
-                                        "enum": ["P1", "P2", "P3", "P4"],
-                                    },
-                                    "estimated_injuries": {
-                                        "type": "array",
-                                        "items": {"type": "string"},
-                                    },
-                                    "extraction_difficulty": {
-                                        "type": "string",
-                                        "enum": ["low", "medium", "high", "extreme"],
-                                    },
-                                    "requires_specialty": {
-                                        "type": "string",
-                                        "description": "Required medical specialty if any",
-                                    },
+                                    "required": [
+                                        "id", "zone_id", "coordinates",
+                                        "triage_priority", "estimated_injuries", "extraction_difficulty",
+                                    ],
                                 },
-                                "required": [
-                                    "id",
-                                    "zone_id",
-                                    "coordinates",
-                                    "triage_priority",
-                                    "estimated_injuries",
-                                    "extraction_difficulty",
-                                ],
+                            },
+                            "hazards": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {"type": "string"},
+                                        "zone_id": {"type": "string"},
+                                        "severity": {"type": "string"},
+                                        "description": {"type": "string"},
+                                    },
+                                    "required": ["type", "zone_id", "severity"],
+                                },
                             },
                         },
-                        "hazards": {
-                            "type": "array",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "type": {"type": "string"},
-                                    "zone_id": {"type": "string"},
-                                    "severity": {"type": "string"},
-                                    "description": {"type": "string"},
-                                },
-                                "required": ["type", "zone_id", "severity"],
-                            },
-                        },
+                        "required": ["total_victims_detected", "critical_zones", "victims", "hazards"],
                     },
-                    "required": ["total_victims_detected", "critical_zones", "victims", "hazards"],
                 },
             },
         ]
@@ -140,9 +142,7 @@ Be systematic, prioritize critical zones, and provide actionable intelligence.""
         rng = random.Random(hash(zone_id + scan_type))
 
         if scan_type == "thermal":
-            heat_signatures = rng.randint(
-                max(1, estimated_trapped - 3), estimated_trapped + 5
-            )
+            heat_signatures = rng.randint(max(1, estimated_trapped - 3), estimated_trapped + 5)
             return {
                 "zone_id": zone_id,
                 "scan_type": "thermal",
@@ -161,37 +161,29 @@ Be systematic, prioritize critical zones, and provide actionable intelligence.""
                 "noise_interference": "low" if severity != "critical" else "moderate",
             }
 
-        elif scan_type == "optical":
-            debris_fields = rng.randint(2, 6) if severity == "critical" else rng.randint(1, 3)
+        if scan_type == "optical":
             return {
                 "zone_id": zone_id,
                 "scan_type": "optical",
-                "visible_debris_fields": debris_fields,
+                "visible_debris_fields": rng.randint(2, 6) if severity == "critical" else rng.randint(1, 3),
                 "estimated_collapse_area_m2": collapse_pct * rng.uniform(800, 1200),
                 "visible_victims": rng.randint(0, max(1, estimated_trapped // 3)),
                 "active_fires": rng.randint(0, 2) if severity in ["critical", "high"] else 0,
                 "flooding_present": "flood" in zone.get("hazards", []),
-                "access_points_identified": [
-                    f"Access-{zone_id}-{chr(65 + i)}"
-                    for i in range(rng.randint(1, 3))
-                ],
+                "access_points_identified": [f"Access-{zone_id}-{chr(65+i)}" for i in range(rng.randint(1, 3))],
             }
 
-        elif scan_type == "structural":
-            compromised = int(collapse_pct)
-            return {
-                "zone_id": zone_id,
-                "scan_type": "structural",
-                "buildings_assessed": rng.randint(8, 25),
-                "completely_collapsed": max(1, compromised // 25),
-                "partially_collapsed": max(2, compromised // 12),
-                "structurally_unsafe": max(3, compromised // 8),
-                "void_spaces_detected": rng.randint(2, 8),
-                "gas_leak_indicators": rng.random() > 0.6 if severity == "critical" else rng.random() > 0.85,
-                "secondary_collapse_risk": "high" if collapse_pct > 70 else "medium" if collapse_pct > 40 else "low",
-            }
-
-        return {"error": f"Unknown scan type: {scan_type}"}
+        # structural
+        return {
+            "zone_id": zone_id,
+            "scan_type": "structural",
+            "buildings_assessed": rng.randint(8, 25),
+            "completely_collapsed": max(1, int(collapse_pct) // 25),
+            "partially_collapsed": max(2, int(collapse_pct) // 12),
+            "void_spaces_detected": rng.randint(2, 8),
+            "gas_leak_indicators": rng.random() > 0.6 if severity == "critical" else rng.random() > 0.85,
+            "secondary_collapse_risk": "high" if collapse_pct > 70 else "medium" if collapse_pct > 40 else "low",
+        }
 
     async def analyze(self, event: DisasterEvent) -> VisionReport:
         zones_data = {
@@ -213,18 +205,13 @@ Be systematic, prioritize critical zones, and provide actionable intelligence.""
             for z in event.affected_zones
         )
 
-        user_message = f"""DISASTER EVENT RECEIVED
-Type: {event.disaster_type.value.upper()} | Magnitude: {event.magnitude}
-Time: {event.timestamp.isoformat()}
-Epicenter: {event.epicenter}
-Total estimated trapped: {event.total_estimated_trapped}
+        user_message = f"""DISASTER EVENT: {event.disaster_type.value.upper()} M{event.magnitude}
+Epicenter: {event.epicenter} | Total trapped: {event.total_estimated_trapped}
 
-Affected zones ({len(event.affected_zones)} total):
+Affected zones ({len(event.affected_zones)}):
 {zone_summary}
 
-MISSION: Scan all zones systematically. Use thermal scans to locate trapped victims,
-optical to assess visible damage, and structural to evaluate collapse risk.
-Generate a complete victim manifest and hazard map. Report all findings."""
+MISSION: Scan all zones (thermal+optical+structural). Generate complete victim manifest and hazard map."""
 
         result = await self.run(user_message, context={"zones_data": zones_data})
         return VisionReport(**result)

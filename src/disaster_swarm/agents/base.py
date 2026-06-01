@@ -3,18 +3,28 @@ from __future__ import annotations
 import json
 import os
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, Awaitable, Callable
 
-import anthropic
+import litellm
+
+litellm.suppress_debug_info = True
+
+ProgressCallback = Callable[[str, str, str], Awaitable[None]] | None
 
 
 class BaseAgent(ABC):
-    MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-6")
     MAX_TOKENS = 8192
-    MAX_TOOL_ITERATIONS = 10
+    MAX_TOOL_ITERATIONS = 12
 
-    def __init__(self) -> None:
-        self.client = anthropic.AsyncAnthropic()
+    def __init__(
+        self,
+        model: str | None = None,
+        on_progress: ProgressCallback = None,
+        extra_kwargs: dict[str, Any] | None = None,
+    ) -> None:
+        self.model = model or os.getenv("LLM_MODEL", "ollama/llama3.1")
+        self.on_progress = on_progress
+        self._extra_kwargs = extra_kwargs or {}
         self._iteration_count = 0
 
     @property
@@ -32,69 +42,79 @@ class BaseAgent(ABC):
     @abstractmethod
     def _handle_tool_call(self, tool_name: str, tool_input: dict[str, Any], context: dict) -> Any: ...
 
+    async def _emit(self, message: str, detail: str = "") -> None:
+        if self.on_progress:
+            await self.on_progress(self.name, message, detail)
+
     async def run(self, user_message: str, context: dict | None = None) -> dict[str, Any]:
         context = context or {}
         self._iteration_count = 0
-        messages: list[dict] = [{"role": "user", "content": user_message}]
+
+        messages: list[dict] = [
+            {"role": "system", "content": self.system_prompt},
+            {"role": "user", "content": user_message},
+        ]
 
         while self._iteration_count < self.MAX_TOOL_ITERATIONS:
             self._iteration_count += 1
+            await self._emit(f"Procesando (iteración {self._iteration_count})")
 
-            response = await self.client.messages.create(
-                model=self.MODEL,
-                max_tokens=self.MAX_TOKENS,
-                system=[
+            kwargs: dict[str, Any] = {
+                "model": self.model,
+                "max_tokens": self.MAX_TOKENS,
+                "messages": messages,
+                "tools": self.tools,
+                "tool_choice": "auto",
+                **self._extra_kwargs,
+            }
+
+            response = await litellm.acompletion(**kwargs)
+            choice = response.choices[0]
+            msg = choice.message
+
+            # Build assistant turn for the conversation history
+            assistant_turn: dict[str, Any] = {"role": "assistant", "content": msg.content}
+            if msg.tool_calls:
+                assistant_turn["tool_calls"] = [
                     {
-                        "type": "text",
-                        "text": self.system_prompt,
-                        "cache_control": {"type": "ephemeral"},
+                        "id": tc.id,
+                        "type": "function",
+                        "function": {
+                            "name": tc.function.name,
+                            "arguments": tc.function.arguments,
+                        },
                     }
-                ],
-                tools=self.tools,
-                messages=messages,
-            )
+                    for tc in msg.tool_calls
+                ]
+            messages.append(assistant_turn)
 
-            assistant_message: list[dict] = []
-            tool_results: list[dict] = []
+            if not msg.tool_calls:
+                return {"raw_response": msg.content or ""}
+
+            # Execute each tool call
             final_result: dict | None = None
+            for tc in msg.tool_calls:
+                tool_name = tc.function.name
+                tool_input = json.loads(tc.function.arguments)
 
-            for block in response.content:
-                if block.type == "text":
-                    assistant_message.append({"type": "text", "text": block.text})
-                elif block.type == "tool_use":
-                    assistant_message.append(
-                        {
-                            "type": "tool_use",
-                            "id": block.id,
-                            "name": block.name,
-                            "input": block.input,
-                        }
-                    )
-                    result = self._handle_tool_call(block.name, block.input, context)
+                await self._emit(
+                    f"→ {tool_name}",
+                    json.dumps(tool_input, ensure_ascii=False)[:300],
+                )
 
-                    if isinstance(result, dict) and result.get("_final"):
-                        final_result = result["data"]
+                result = self._handle_tool_call(tool_name, tool_input, context)
 
-                    tool_results.append(
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": block.id,
-                            "content": json.dumps(result),
-                        }
-                    )
+                if isinstance(result, dict) and result.get("_final"):
+                    final_result = result["data"]
 
-            messages.append({"role": "assistant", "content": assistant_message})
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tc.id,
+                    "content": json.dumps(result, ensure_ascii=False),
+                })
 
             if final_result is not None:
+                await self._emit("Informe enviado ✓")
                 return final_result
 
-            if response.stop_reason == "end_turn" and not tool_results:
-                text = next(
-                    (b["text"] for b in assistant_message if b.get("type") == "text"), ""
-                )
-                return {"raw_response": text}
-
-            if tool_results:
-                messages.append({"role": "user", "content": tool_results})
-
-        return {"error": f"Agent {self.name} exceeded max iterations ({self.MAX_TOOL_ITERATIONS})"}
+        return {"error": f"Agent {self.name} superó el límite de iteraciones ({self.MAX_TOOL_ITERATIONS})"}
