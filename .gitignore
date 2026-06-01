@@ -189,8 +189,7 @@ tramp
 .claude/settings.local.json
 
 # ─── Docker ───────────────────────────────────────────────────────────────────
-.dockerignore
-docker-compose.override.yml
+docker-compose.override.yml   # local overrides only — Dockerfile and docker-compose.yml are committed
 .docker/
 
 # ─── Terraform ────────────────────────────────────────────────────────────────

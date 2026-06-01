@@ -1,0 +1,26 @@
+services:
+  swarm:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    image: disaster-response-swarm:latest
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-sonnet-4-6}
+      SWARM_DEBUG: ${SWARM_DEBUG:-false}
+    stdin_open: true   # preserve Rich color output
+    tty: true
+    command: bogota    # override with: docker compose run --rm swarm medellin
+
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder
+    image: disaster-response-swarm:test
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    entrypoint: ["python", "-m", "pytest"]
+    command: ["tests/test_models.py", "tests/test_agents_unit.py", "tests/test_simulation.py", "-v"]
+    working_dir: /build
