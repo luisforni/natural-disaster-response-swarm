@@ -19,8 +19,7 @@ build/
 venv/
 env/
 
-# Tests (not needed in runtime image)
-tests/
+# Tests — incluidos en build context para el stage 'test', no llegan al runtime
 
 # Dev tooling
 .ruff_cache/

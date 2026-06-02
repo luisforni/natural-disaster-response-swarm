@@ -12,7 +12,13 @@ COPY src/ src/
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir .
 
-# ─── Stage 2: lean runtime image ─────────────────────────────────────────────
+# ─── Stage 2: test (builder + dev deps + test files) ─────────────────────────
+FROM builder AS test
+
+COPY tests/ tests/
+RUN pip install --no-cache-dir ".[dev]"
+
+# ─── Stage 3: lean runtime image ─────────────────────────────────────────────
 FROM python:3.12-slim AS runtime
 
 ENV PATH="/opt/venv/bin:$PATH" \

@@ -66,7 +66,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      target: builder
+      target: test
     image: disaster-response-swarm-test:latest
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
