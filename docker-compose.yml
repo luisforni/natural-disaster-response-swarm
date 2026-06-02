@@ -14,7 +14,9 @@ services:
       ENV: "production"
       LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
       LLM_MODEL: ${LLM_MODEL:-llama3.1}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      # host.docker.internal → Ollama corriendo en el host (default)
+      # Cambia a http://ollama:11434 si usas --profile ollama
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
@@ -22,6 +24,8 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       COHERE_API_KEY: ${COHERE_API_KEY:-}
       TOGETHERAI_API_KEY: ${TOGETHERAI_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # Linux: resuelve host desde el contenedor
     command: ["disaster-swarm-api"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -42,7 +46,8 @@ services:
       backend:
         condition: service_healthy
 
-  # ── Ollama (optional — activate with --profile ollama) ────────────────────
+  # ── Ollama en Docker (opcional — activar con --profile ollama) ───────────
+  # Con este perfil, establece OLLAMA_BASE_URL=http://ollama:11434 en .env
   ollama:
     image: ollama/ollama:latest
     profiles: ["ollama"]
