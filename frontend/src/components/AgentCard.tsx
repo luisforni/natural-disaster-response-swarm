@@ -85,9 +85,9 @@ export default function AgentCard({ name, agent }: Props) {
       </div>
 
       {/* Result summary */}
-      {agent.status === 'complete' && agent.result && (
-        <ResultSummary name={name} result={agent.result} />
-      )}
+      {(agent.status === 'complete' && agent.result != null)
+        ? <ResultSummary name={name} result={agent.result} />
+        : null}
     </div>
   )
 }

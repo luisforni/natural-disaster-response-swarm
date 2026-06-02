@@ -8,7 +8,7 @@ services:
       target: runtime
     image: disaster-response-swarm-backend:latest
     ports:
-      - "8000:8000"
+      - "7001:8000"
     environment:
       PORT: "8000"
       ENV: "production"
@@ -37,7 +37,7 @@ services:
       target: runtime
     image: disaster-response-swarm-frontend:latest
     ports:
-      - "3000:80"
+      - "7002:80"
     depends_on:
       backend:
         condition: service_healthy
