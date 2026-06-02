@@ -32,7 +32,7 @@ up: build
 	docker compose up backend frontend
 
 up-ollama: build
-	docker compose --profile ollama up
+	OLLAMA_BASE_URL=http://ollama:11434 docker compose --profile ollama up
 
 down:
 	docker compose down
