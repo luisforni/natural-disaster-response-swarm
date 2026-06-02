@@ -21,6 +21,8 @@ Your mission is to optimally match victims to medical facilities:
 
 P1 victims → Level 3–4 trauma centers when possible."""
 
+    report_tool_name = "report_assignments"
+
     def __init__(self, model: str | None = None, on_progress: ProgressCallback = None, **kw: Any) -> None:
         super().__init__(model=model, on_progress=on_progress, **kw)
 

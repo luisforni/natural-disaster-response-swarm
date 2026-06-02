@@ -29,6 +29,8 @@ Once you have scanned all zones, call report_findings to submit your final asses
 
 Be systematic, prioritize critical zones, and provide actionable intelligence."""
 
+    report_tool_name = "report_findings"
+
     def __init__(self, model: str | None = None, on_progress: ProgressCallback = None, **kw: Any) -> None:
         super().__init__(model=model, on_progress=on_progress, **kw)
 
