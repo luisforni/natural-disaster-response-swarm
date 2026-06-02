@@ -1,8 +1,13 @@
 from __future__ import annotations
 
 import os
+import pathlib
 from dataclasses import dataclass, field
 from typing import Any
+
+
+def _running_in_docker() -> bool:
+    return pathlib.Path("/.dockerenv").exists()
 
 
 @dataclass
@@ -116,5 +121,9 @@ class LLMConfig:
         kwargs: dict[str, Any] = {}
         if self.provider == "ollama":
             base = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+            # Inside Docker, localhost points to the container, not the host.
+            # Rewrite automatically so users don't need to change their .env.
+            if _running_in_docker() and "localhost" in base:
+                base = base.replace("localhost", "host.docker.internal")
             kwargs["api_base"] = base
         return kwargs
