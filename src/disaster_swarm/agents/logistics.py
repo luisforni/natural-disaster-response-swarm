@@ -28,6 +28,8 @@ Vehicle constraints:
 Use check_road_segment to evaluate routes, calculate_route for path planning,
 then report_routes with the complete logistics plan."""
 
+    report_tool_name = "report_routes"
+
     def __init__(self, model: str | None = None, on_progress: ProgressCallback = None, **kw: Any) -> None:
         super().__init__(model=model, on_progress=on_progress, **kw)
 
